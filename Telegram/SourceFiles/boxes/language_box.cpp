@@ -475,7 +475,7 @@ void Rows::addRipple(Selection selected, QPoint position) {
 	const auto menu = v::is<MenuSelection>(selected);
 	const auto &row = rowBySelection(selected);
 	const auto menuArea = menuToggleArea(&row);
-	auto &ripple = rippleBySelection(&row, selected);
+	const auto &ripple = rippleBySelection(&row, selected);
 	const auto topleft = menu ? menuArea.topLeft() : QPoint(0, row.top);
 	ripple->add(position - topleft);
 }
@@ -645,7 +645,7 @@ void Rows::showMenu(int index) {
 void Rows::setForceRippled(not_null<Row*> row, bool rippled) {
 	if (row->menuToggleForceRippled != rippled) {
 		row->menuToggleForceRippled = rippled;
-		auto &ripple = rippleBySelection(row, MenuSelection{});
+		const auto &ripple = rippleBySelection(row, MenuSelection{});
 		if (row->menuToggleForceRippled) {
 			ensureRippleBySelection(row, MenuSelection{});
 			if (ripple->empty()) {
@@ -1493,7 +1493,7 @@ void LanguageBox::prepare() {
 		_1 + _2
 	) | rpl::on_next([=](int height) {
 		accumulate_max(*max, height);
-		setDimensions(st::boxWidth, qMin(*max, st::boxMaxListHeight));
+		setDimensions(st::boxWidth, std::min(*max, st::boxMaxListHeight));
 	}, inner->lifetime());
 	topContainer->heightValue(
 	) | rpl::on_next([=](int height) {
@@ -1575,10 +1575,7 @@ void LanguageBox::setupTop(not_null<Ui::VerticalLayout*> container) {
 	}, translateEnabled->lifetime());
 
 	using namespace rpl::mappers;
-	auto premium = Data::AmPremiumValue(&_controller->session()) | rpl::map([=](bool val)
-	{
-		return true;
-	});
+	auto premium = rpl::single(true);
 	const auto translateChat = container->add(object_ptr<Ui::SettingsButton>(
 		container,
 		tr::lng_translate_settings_chat(),
@@ -1595,14 +1592,7 @@ void LanguageBox::setupTop(not_null<Ui::VerticalLayout*> container) {
 	}, translateChat->lifetime());
 
 	translateChat->toggledValue(
-	) | rpl::filter([=](bool checked) {
-		/*const auto premium = _controller->session().premium();
-		if (checked && !premium) {
-			ShowPremiumPreviewToBuy(
-				_controller,
-				PremiumFeature::RealTimeTranslation);
-			_translateChatTurnOff.fire(false);
-		}*/
+	) | rpl::filter([](bool checked) {
 		return checked != Core::App().settings().translateChatEnabled();
 	}) | rpl::on_next([=](bool checked) {
 		Core::App().settings().setTranslateChatEnabled(checked);

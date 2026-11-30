@@ -248,7 +248,6 @@ void MainWindow::clearSetupEmailLock() {
 		_main->show();
 		updateControlsGeometry();
 		_main->showAnimated(std::move(oldContentCache), true);
-		Core::App().checkStartUrls();
 	}
 }
 
@@ -771,18 +770,14 @@ void MainWindow::updateControlsGeometry() {
 	if (_main) _main->checkMainSectionToLayer();
 }
 
-void MainWindow::handleStartFiles(
-		QStringList interprets,
-		QStringList paths) {
+void MainWindow::handleStartFiles(QStringList paths) {
 	if (controller().locked()) {
 		return;
 	}
 	Core::App().hideMediaView();
 	ui_hideSettingsAndLayer(anim::type::instant);
 	if (_main) {
-		_main->handleStartFiles(
-			std::move(interprets),
-			std::move(paths));
+		_main->handleStartFiles(std::move(paths));
 	}
 }
 

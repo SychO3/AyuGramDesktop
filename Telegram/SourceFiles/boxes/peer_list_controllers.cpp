@@ -52,12 +52,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h" // showAddContact()
 #include "base/unixtime.h"
 #include "styles/style_boxes.h"
-#include "styles/style_ayu_icons.h"
-#include "styles/style_profile.h"
 #include "styles/style_dialogs.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_premium.h"
+
+// AyuGram includes
+#include "styles/style_ayu_icons.h"
+
 
 namespace {
 
@@ -336,7 +338,7 @@ void PeerListGlobalSearchController::searchDone(
 		mtpRequestId requestId) {
 	Expects(result.type() == mtpc_contacts_found);
 
-	auto &contacts = result.c_contacts_found();
+	const auto &contacts = result.c_contacts_found();
 	auto query = _query;
 	if (requestId) {
 		_session->data().processUsers(contacts.vusers());

@@ -593,7 +593,6 @@ bool CloudList::applyChangesFrom(std::vector<Data::CloudTheme> &&list) {
 			_group->setValue(groupValueForId(selected.value().id));
 		}
 	}
-
 	return changed;
 }
 

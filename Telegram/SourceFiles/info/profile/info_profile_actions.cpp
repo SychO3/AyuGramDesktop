@@ -120,7 +120,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ui/utils/ayu_profile_values.h"
 #include "ayu/utils/telegram_helpers.h"
-#include "base/event_filter.h"
 #include "styles/style_ayu_styles.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/text/text_entity.h"
@@ -1400,10 +1399,11 @@ bool SetClickContext(
 	return false;
 }
 
-void AddRegistrationOrCreationButton(const not_null<Window::SessionController*> controller,
-									 not_null<PeerData*> peer,
-									 TextWithLabel &idInfo,
-									 const auto fitLabelToButton) {
+void AddRegistrationOrCreationButton(
+		not_null<Window::SessionController*> controller,
+		not_null<PeerData*> peer,
+		TextWithLabel &idInfo,
+		const auto &fitLabelToButton) {
 	if (peer->isBot() || peer->isServiceUser()) {
 		return;
 	}
@@ -1414,13 +1414,11 @@ void AddRegistrationOrCreationButton(const not_null<Window::SessionController*> 
 	const auto rightSkip = st::infoProfileLabeledButtonQrRightSkip;
 	fitLabelToButton(registrationDateButton, idInfo.text, rightSkip);
 	fitLabelToButton(registrationDateButton, idInfo.subtext, rightSkip);
-	registrationDateButton->setClickedCallback([=, show = controller->uiShow()]
-	{
+	registrationDateButton->setClickedCallback([=] {
 		const auto weak = QPointer<Ui::IconButton>(registrationDateButton);
 		getRegistrationDate(
 			peer,
-			[=](const TextWithEntities &result)
-			{
+			[=](const TextWithEntities &result) {
 				if (result.empty() || !weak) {
 					return;
 				}
@@ -1439,8 +1437,7 @@ void AddRegistrationOrCreationButton(const not_null<Window::SessionController*> 
 					parent,
 					weak.data(),
 					weak->rect());
-				const auto countPosition = [=](QSize size)
-				{
+				const auto countPosition = [=](QSize size) {
 					const auto left = geometry.x()
 						+ (geometry.width() - size.width()) / 2;
 					const auto right = parent->width()
@@ -1452,8 +1449,7 @@ void AddRegistrationOrCreationButton(const not_null<Window::SessionController*> 
 				tooltip->pointAt(geometry, RectPart::Top, countPosition);
 
 				const auto weakTooltip = QPointer(tooltip);
-				tooltip->setHiddenCallback([weakTooltip]
-				{
+				tooltip->setHiddenCallback([weakTooltip] {
 					if (weakTooltip) {
 						weakTooltip->deleteLater();
 					}
@@ -1462,8 +1458,7 @@ void AddRegistrationOrCreationButton(const not_null<Window::SessionController*> 
 				base::install_event_filter(
 					tooltip,
 					qApp,
-					[weakTooltip](not_null<QEvent*> e)
-					{
+					[weakTooltip](not_null<QEvent*> e) {
 						if (e->type() == QEvent::MouseButtonPress) {
 							if (weakTooltip) {
 								weakTooltip->toggleAnimated(false);
@@ -1531,16 +1526,18 @@ Section DetailsFiller::makeInfo() {
 		return true;
 	};
 
-	const auto addTranslateToMenu = [&,
+	const auto setupAboutContextMenu = [&,
 			peer = _peer.get(),
 			controller = _controller->parentController()](
 			not_null<Ui::FlatLabel*> label,
 			rpl::producer<TextWithEntities> &&text) {
 		struct State {
 			rpl::variable<TextWithEntities> labelText;
+			rpl::variable<TextWithEntities> aboutText;
 		};
 		const auto state = label->lifetime().make_state<State>();
 		state->labelText = std::move(text);
+		state->aboutText = AboutValue(peer);
 		label->setContextMenuHook([=](
 				Ui::FlatLabel::ContextMenuRequest request) {
 			if (request.link) {
@@ -1557,24 +1554,49 @@ Section DetailsFiller::makeInfo() {
 					return;
 				}
 			}
-			label->fillContextMenu(request);
-			if (Ui::SkipTranslate(state->labelText.current())) {
+			const auto selected = !request.selection.empty();
+			const auto full = state->labelText.current();
+			const auto about = state->aboutText.current();
+			const auto advanced = (about.text.size() < full.text.size());
+			if (selected || !advanced) {
+				label->fillContextMenu(request);
+			} else {
+				if (!about.empty()) {
+					request.menu->addAction(
+						tr::lng_context_copy_text(tr::now),
+						[=] {
+							TextUtilities::SetClipboardText(
+								TextForMimeData::WithExpandedLinks(about));
+						});
+				}
+				if (const auto link = request.link) {
+					const auto copy = link->copyToClipboardContextItemText();
+					if (!copy.isEmpty()) {
+						request.menu->addAction(
+							copy,
+							[text = link->copyToClipboardText()] {
+								TextUtilities::SetClipboardText({ text });
+							});
+					}
+				}
+			}
+			if (Ui::SkipTranslate(selected ? full : about)) {
 				return;
 			}
-			auto item = (request.selection.empty()
-				? tr::lng_context_translate
-				: tr::lng_context_translate_selected)(tr::now);
+			auto item = (selected
+				? tr::lng_context_translate_selected
+				: tr::lng_context_translate)(tr::now);
 			request.menu->addAction(std::move(item), [=] {
 				controller->window().show(Box(
 					Ui::TranslateBox,
 					peer,
 					MsgId(),
-					request.selection.empty()
-						? state->labelText.current()
-						: Ui::Text::Mid(
-							state->labelText.current(),
+					(selected
+						? Ui::Text::Mid(
+							full,
 							request.selection.from,
-							request.selection.to - request.selection.from),
+							request.selection.to - request.selection.from)
+						: about),
 					false));
 			});
 		});
@@ -1754,7 +1776,7 @@ Section DetailsFiller::makeInfo() {
 		const auto about = addInfoLine(
 			std::move(label),
 			AboutWithAdvancedValue(user));
-		addTranslateToMenu(about.text, AboutWithAdvancedValue(user));
+		setupAboutContextMenu(about.text, AboutWithAdvancedValue(user));
 		SetupAboutPeerIdDrag(about.text, user);
 
 		const auto usernameLine = addInfoOneLine(
@@ -1837,7 +1859,7 @@ Section DetailsFiller::makeInfo() {
 
 		{
 			const auto dataCenter = getPeerDC(_peer);
-			const auto idLabel = dataCenter.isEmpty() ? QString("ID") : dataCenter;
+			const auto idLabel = dataCenter.isEmpty() ? u"ID"_q : dataCenter;
 
 			auto idDrawableText = IDValue(
 				user
@@ -1926,37 +1948,6 @@ Section DetailsFiller::makeInfo() {
 			});
 		}
 
-		const auto hook = [=](Ui::FlatLabel::ContextMenuRequest request)
-		{
-			if (!request.link) {
-				return;
-			}
-			const auto text = request.link->copyToClipboardContextItemText();
-			if (text.isEmpty()) {
-				return;
-			}
-			const auto link = request.link->copyToClipboardText();
-			request.menu->addAction(
-				text,
-				[=] { QGuiApplication::clipboard()->setText(link); });
-			const auto last = link.lastIndexOf('/');
-			if (last < 0) {
-				return;
-			}
-			const auto mention = '@' + link.mid(last + 1);
-			if (mention.size() < 2) {
-				return;
-			}
-			request.menu->addAction(
-				tr::lng_context_copy_mention(tr::now),
-				[=] { QGuiApplication::clipboard()->setText(mention); });
-		};
-
-		if (!_topic) {
-			linkLine.text->setContextMenuHook(hook);
-			linkLine.subtext->setContextMenuHook(hook);
-		}
-
 		if (const auto channel = _topic ? nullptr : _peer->asChannel()) {
 			auto locationText = LocationValue(
 				channel
@@ -1978,13 +1969,13 @@ Section DetailsFiller::makeInfo() {
 			? rpl::single(TextWithEntities())
 			: AboutWithAdvancedValue(_peer));
 		if (!_topic) {
-			addTranslateToMenu(about.text, AboutWithAdvancedValue(_peer));
+			setupAboutContextMenu(about.text, AboutWithAdvancedValue(_peer));
 			SetupAboutPeerIdDrag(about.text, _peer);
 		}
 
 		if (!_topic) {
 			const auto dataCenter = getPeerDC(_peer);
-			const auto idLabel = dataCenter.isEmpty() ? QString("ID") : dataCenter;
+			const auto idLabel = dataCenter.isEmpty() ? u"ID"_q : dataCenter;
 
 			auto idDrawableText = IDValue(
 				_peer
@@ -2018,7 +2009,7 @@ Section DetailsFiller::makeInfo() {
 				return Ui::Text::Code(text.text);
 			});
 			auto idInfo = addInfoOneLine(
-				rpl::single(QString("ID")),
+				rpl::single(u"ID"_q),
 				std::move(idDrawableText),
 				tr::ayu_ContextCopyID(tr::now)
 			);
@@ -2986,7 +2977,7 @@ void ActionsFiller::addAffiliateProgram(not_null<UserData*> user) {
 		bool requested = false;
 		Fn<void()> open;
 	};
-	const auto recipients = std::make_shared<StarRefRecipients>();
+	const auto recipients = inner->lifetime().make_state<StarRefRecipients>();
 	recipients->open = [=] {
 		if (!recipients->list.empty()) {
 			const auto program = user->botInfo->starRefProgram;
@@ -2996,10 +2987,11 @@ void ActionsFiller::addAffiliateProgram(not_null<UserData*> user) {
 				recipients->list));
 		} else if (!recipients->requested) {
 			recipients->requested = true;
-			const auto done = [=](std::vector<not_null<PeerData*>> list) {
+			const auto done = crl::guard(inner, [=](
+					std::vector<not_null<PeerData*>> list) {
 				recipients->list = std::move(list);
 				recipients->open();
-			};
+			});
 			Info::BotStarRef::ResolveRecipients(&user->session(), done);
 		}
 	};
@@ -3342,12 +3334,12 @@ void ActionsFiller::fillUserActions(not_null<UserData*> user) {
 		addEditContactAction(user);
 		addDeleteContactAction(user);
 	}
+	if (CanReportBot(user)) {
+		addBotCommandActions(user);
+		_wrap->add(CreateSkipWidget(_wrap, st::infoBlockButtonSkip));
+		addReportAction();
+	}
 	if (!user->isSelf() && !user->isSupport() && !user->isVerifyCodes()) {
-		if (user->isBot()) {
-			addBotCommandActions(user);
-			_wrap->add(CreateSkipWidget(_wrap, st::infoBlockButtonSkip));
-			addReportAction();
-		}
 		addBlockAction(user);
 	}
 }
