@@ -89,6 +89,8 @@ TextForMimeData ShownSummaryText(not_null<HistoryItem*> item) {
 	return (!summary.result.empty() && summary.shown)
 		? TextForMimeData::WithExpandedLinks(summary.result)
 		: TextForMimeData();
+}
+
 HistorySelectedTextParts TextParts(TextForMimeData &&text) {
 	auto result = HistorySelectedTextParts();
 	result.texts.push_back(std::move(text));
