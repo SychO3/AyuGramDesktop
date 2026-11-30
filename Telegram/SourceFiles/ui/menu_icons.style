@@ -227,6 +227,8 @@ menuIconFragment: icon {{ "fragment", menuIconColor }};
 
 menuIconTTL: icon {{ "menu/auto_delete", menuIconColor }};
 
+menuIconTTLAny: icon {{ "menu/auto_delete_plain", menuIconColor }};
+
 menuIconMuteForAny: icon {{ "menu/mute_for_plain", menuIconColor }};
 menuIconMuteForAnyTextPosition: point(14px, 9px);
 menuIconMuteForAnyTextFont: font(8px semibold);
